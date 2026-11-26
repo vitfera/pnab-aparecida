@@ -85,11 +85,15 @@ function summarize(opportunity, registrations, now) {
   }
 }
 
+export function brasiliaDay(timestamp) {
+  return localTime(timestamp).slice(0, 10)
+}
+
 export function buildDashboard(opportunities, registrations, now, mode) {
   return {
     mode,
     updatedAt: now.toISOString(),
-    today: localTime(now).slice(0, 10),
+    today: brasiliaDay(now),
     opportunities: opportunities.map(opportunity =>
       summarize(opportunity, registrations.get(opportunity.id) || [], now)
     )

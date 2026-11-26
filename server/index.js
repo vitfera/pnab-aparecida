@@ -1,5 +1,12 @@
 import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
 import { getDashboard, DashboardError } from './mapas.js'
+
+const files = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/dashboard.css', ['dashboard.css', 'text/css; charset=utf-8']],
+  ['/dashboard.js', ['dashboard.js', 'text/javascript; charset=utf-8']]
+])
 
 function send(res, status, type, body) {
   res.writeHead(status, {
@@ -27,7 +34,11 @@ const server = createServer(async (req, res) => {
       return json(res, 200, await pending)
     }
 
-    return json(res, 404, { message: 'Página não encontrada.' })
+    const file = files.get(path)
+    if (!file) return json(res, 404, { message: 'Página não encontrada.' })
+    const [name, type] = file
+    const content = await readFile(new URL('../public/' + name, import.meta.url))
+    send(res, 200, type, content)
   } catch (error) {
     if (error instanceof DashboardError) {
       return json(res, error.code === 'configuration' ? 503 : 502, { code: error.code, message: error.message })

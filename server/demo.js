@@ -1,7 +1,8 @@
-import { buildDashboard } from './metrics.js'
+import { brasiliaDay, buildDashboard } from './metrics.js'
 
 export function demoDashboard(now) {
-  const day = offset => new Date(+now + offset * 86_400_000).toISOString().slice(0, 10)
+  const today = Date.parse(brasiliaDay(now) + 'T00:00:00Z')
+  const day = offset => new Date(today + offset * 86_400_000).toISOString().slice(0, 10)
   const calls = [
     { id: 1, name: 'Fomento à Produção Cultural', category: 'Fomento cultural', counts: [9, 13, 10, 19, 15, 26, 31, 23, 38, 30, 39, 45, 37, 52], drafts: 79, deadline: 8 },
     { id: 2, name: 'Prêmio Mestres da Cultura', category: 'Premiação', counts: [5, 8, 6, 11, 8, 13, 13, 13, 16, 19, 16, 23, 24, 25], drafts: 38, deadline: 12 },
