@@ -1,0 +1,75 @@
+import { createHmac } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { buildDashboard } from '../server/metrics.js'
+import { getDashboard } from '../server/mapas.js'
+
+test('agrega as inscrições da primeira fase e usa o dia de Brasília nos envios', () => {
+  const data = buildDashboard([
+    { id: 18, name: 'PNAB — Fomento', registrationTo: '2026-11-25 23:59:59' }
+  ], new Map([[18, [
+    { id: 1, status: 1, sentTimestamp: { date: '2026-11-25 01:20:00.000000', timezone: 'UTC' } },
+    { id: 2, status: 10, sentTimestamp: '2026-11-25 13:00:00' },
+    { id: 3, status: 0, sentTimestamp: '2026-11-25 10:00:00' },
+    { id: 4, status: -10 },
+    { id: 2, status: 10 }
+  ]]]), new Date('2026-11-26T01:00:00Z'), 'live')
+  const [edital] = data.opportunities
+  assert.equal(edital.state, 'open')
+  assert.equal(edital.total, 3)
+  assert.equal(edital.submitted, 2)
+  assert.equal(edital.drafts, 1)
+  assert.deepEqual(edital.daily, { '2026-11-24': 1, '2026-11-25': 1 })
+})
+
+test('usa JWT no servidor, lê páginas completas e consulta só editais raiz da PNAB', async (t) => {
+  const registrationQueries = []
+  const upstream = createServer((req, res) => {
+    const url = new URL(req.url, 'http://local.test')
+    const [header, payload, signature] = (req.headers.authorization || '').split('.')
+    if (
+      !payload || req.headers['mapassdk-request'] !== 'true' ||
+      JSON.parse(Buffer.from(payload, 'base64url')).pk !== 'publica-de-teste' ||
+      signature !== createHmac('sha256', 'privada-de-teste').update(header + '.' + payload).digest('base64url')
+    ) {
+      res.writeHead(401).end()
+      return
+    }
+
+    const page = url.searchParams.get('@page')
+    res.setHeader('Content-Type', 'application/json')
+    if (url.pathname === '/instalacao/api/opportunity/find' && url.searchParams.get('@permissions') === '@control') {
+      res.setHeader('API-Metadata', JSON.stringify({ numPages: 2 }))
+      res.end(JSON.stringify(page === '1' ? [
+        { id: 20, name: 'PNAB — Fomento', parent: null },
+        { id: 21, name: 'PNAB — Avaliação', parent: { id: 20 } }
+      ] : [{ id: 22, name: 'Festival de Inverno', parent: null }]))
+    } else if (url.pathname === '/instalacao/api/opportunity/findRegistrations') {
+      registrationQueries.push(url.searchParams.get('@opportunity'))
+      res.setHeader('API-Metadata', JSON.stringify({ numPages: 2 }))
+      res.end(JSON.stringify([{ id: Number(page), status: page === '1' ? 1 : 0, email: 'privado@example.test' }]))
+    } else {
+      res.writeHead(404).end()
+    }
+  })
+  t.after(() => upstream.close())
+  upstream.listen(0, '127.0.0.1')
+  await once(upstream, 'listening')
+  const data = await getDashboard({
+    MAPAS_BASE_URL: 'http://127.0.0.1:' + upstream.address().port + '/instalacao',
+    MAPAS_PUBLIC_KEY: 'publica-de-teste',
+    MAPAS_PRIVATE_KEY: 'privada-de-teste',
+  })
+
+  assert.deepEqual(registrationQueries, ['20', '20'])
+  assert.equal(data.mode, 'live')
+  assert.equal(data.opportunities.length, 1)
+  assert.equal(data.opportunities[0].total, 2)
+  assert.doesNotMatch(JSON.stringify(data), /privado@example|privada-de-teste/)
+})
+
+test('uma configuração incompleta é sinalizada sem cair em demonstração', async () => {
+  await assert.rejects(getDashboard({ MAPAS_BASE_URL: 'https://mapas.example.test' }), { code: 'configuration' })
+})

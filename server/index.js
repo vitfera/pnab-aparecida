@@ -1,0 +1,41 @@
+import { createServer } from 'node:http'
+import { getDashboard, DashboardError } from './mapas.js'
+
+function send(res, status, type, body) {
+  res.writeHead(status, {
+    'Content-Type': type,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+  })
+  res.end(body)
+}
+
+const json = (res, status, body) => send(res, status, 'application/json; charset=utf-8', JSON.stringify(body))
+let pending
+
+const server = createServer(async (req, res) => {
+  const path = req.url.split('?')[0]
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET')
+    return json(res, 405, { message: 'Método indisponível.' })
+  }
+
+  try {
+    if (path === '/api/dashboard') {
+      pending ??= getDashboard().finally(() => { pending = undefined })
+      return json(res, 200, await pending)
+    }
+
+    return json(res, 404, { message: 'Página não encontrada.' })
+  } catch (error) {
+    if (error instanceof DashboardError) {
+      return json(res, error.code === 'configuration' ? 503 : 502, { code: error.code, message: error.message })
+    }
+    console.error(error)
+    json(res, 500, { message: 'O painel não conseguiu carregar os dados. Tente novamente.' })
+  }
+})
+
+const port = Number(process.env.PORT || 3100)
+server.listen(port, '127.0.0.1', () => console.log('PNAB Aparecida disponível em http://127.0.0.1:' + server.address().port))
