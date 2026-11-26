@@ -48,5 +48,6 @@ const server = createServer(async (req, res) => {
   }
 })
 
-const port = Number(process.env.PORT || 3100)
-server.listen(port, '127.0.0.1', () => console.log('PNAB Aparecida disponível em http://127.0.0.1:' + server.address().port))
+const port = Number(process.env.PORT || 3021)
+const host = process.env.HOST || '127.0.0.1'
+server.listen(port, host, () => console.log('PNAB Aparecida disponível na porta ' + server.address().port))

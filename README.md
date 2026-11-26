@@ -2,20 +2,20 @@
 
 Painel de acompanhamento das inscrições nos editais da Política Nacional Aldir Blanc em Aparecida. A visão geral mostra inscrições iniciadas, enviadas, em rascunho e editais abertos. O filtro de edital ajusta os indicadores, o gráfico de envios e a tabela.
 
-## Rodar localmente
-
-Requer Node.js 22 ou superior.
+## Rodar com Docker
 
 ```sh
 cp -n .env.example .env.local
-npm start
+docker compose up --build -d
 ```
 
-Abra [http://localhost:3100](http://localhost:3100). As variáveis do Mapas em branco ativam a demonstração.
+Abra [http://localhost:3021](http://localhost:3021). O Compose usa a porta `3021` no host e no contêiner, tanto localmente como em produção. As variáveis do Mapas em branco ativam a demonstração.
+
+Para executar diretamente com Node.js 22 ou superior, use `npm start`.
 
 ## Conectar ao Mapas Culturais
 
-Preencha o arquivo `.env.local` e reinicie o painel.
+Preencha o arquivo `.env.local` e recrie o contêiner com `docker compose up -d --force-recreate`. Se o Mapas estiver rodando no MAMP da sua máquina, use `host.docker.internal` no lugar de `localhost` na URL, mantendo a porta e o subdiretório do MAMP.
 
 | Variável | Valor |
 | --- | --- |
@@ -23,7 +23,6 @@ Preencha o arquivo `.env.local` e reinicie o painel.
 | `MAPAS_PUBLIC_KEY` | Chave pública de **Meus Apps** no Mapas. |
 | `MAPAS_PRIVATE_KEY` | Chave privada do mesmo App. |
 | `MAPAS_OPPORTUNITY_IDS` | IDs opcionais dos editais publicados, separados por vírgula. Use quando o título não contém PNAB ou quando a instalação atende mais municípios. |
-| `PORT` | Porta HTTP do painel. O padrão é `3100`. |
 
 Use um App cuja conta tenha permissão de gestão nos editais. Com a lista de IDs em branco, o painel busca editais publicados que a conta gerencia e cujo título menciona a PNAB. O painel consulta a primeira fase de cada edital para contar cada inscrição uma vez. Os horários usam Brasília.
 
