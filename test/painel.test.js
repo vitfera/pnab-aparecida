@@ -89,3 +89,26 @@ test('identifica quando a API autenticada devolve uma página HTML de erro', asy
     MAPAS_PRIVATE_KEY: 'privada-de-teste',
   }), { code: 'upstream-html', message: /consulta autenticada.*página HTML/i })
 })
+
+test('identifica a incompatibilidade do MultipleLocalAuth com requisições JWT', async (t) => {
+  const upstream = createServer((req, res) => {
+    if (req.headers['x-requested-with'] !== 'XMLHttpRequest') {
+      res.writeHead(200, { 'Content-Type': 'text/html' }).end('<h1>Erro 500</h1>')
+      return
+    }
+    res.writeHead(500, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({
+      error: true,
+      message: 'Call to undefined method MapasCulturais\\AuthProvider::userMustChangePassword() in /var/www/src/plugins/MultipleLocalAuth/Provider.php'
+    }))
+  })
+  t.after(() => upstream.close())
+  upstream.listen(0, '127.0.0.1')
+  await once(upstream, 'listening')
+
+  await assert.rejects(getDashboard({
+    MAPAS_BASE_URL: 'http://127.0.0.1:' + upstream.address().port,
+    MAPAS_PUBLIC_KEY: 'publica-de-teste',
+    MAPAS_PRIVATE_KEY: 'privada-de-teste',
+  }), { code: 'auth-provider', message: /MultipleLocalAuth.*JWT/ })
+})

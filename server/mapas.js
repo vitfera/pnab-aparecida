@@ -53,7 +53,12 @@ async function collection(config, path, params) {
     let response
     try {
       response = await fetch(url, {
-        headers: { Authorization: authorization(config), 'MapasSDK-REQUEST': 'true', Accept: 'application/json' },
+        headers: {
+          Authorization: authorization(config),
+          'MapasSDK-REQUEST': 'true',
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest'
+        },
         redirect: 'manual',
         signal: AbortSignal.timeout(15_000)
       })
@@ -61,15 +66,23 @@ async function collection(config, path, params) {
       throw new DashboardError('connection', 'O Mapas Culturais não respondeu. Confira a URL e tente novamente.', cause)
     }
 
+    const contentType = response.headers.get('Content-Type') || ''
     if (!response.ok) {
-      await response.body?.cancel()
+      if (response.status === 500 && /^application\/json\b/i.test(contentType)) {
+        const error = await response.json().catch(() => null)
+        if (typeof error?.message === 'string' && /userMustChangePassword\(\).*MultipleLocalAuth\//i.test(error.message)) {
+          throw new DashboardError('auth-provider', 'O plugin MultipleLocalAuth do Mapas precisa da correção de compatibilidade com JWT.')
+        }
+      } else {
+        await response.body?.cancel()
+      }
       if ([401, 403].includes(response.status)) {
         throw new DashboardError('authorization', 'Confira as chaves de Meus Apps e a permissão de gestão dos editais no Mapas.')
       }
       throw new DashboardError('upstream', 'O Mapas retornou HTTP ' + response.status + '. Confira a URL da instalação.')
     }
 
-    if (/^text\/html\b/i.test(response.headers.get('Content-Type') || '')) {
+    if (/^text\/html\b/i.test(contentType)) {
       await response.body?.cancel()
       throw new DashboardError('upstream-html', 'A consulta autenticada ao Mapas retornou uma página HTML. Confira os logs da instalação do Mapas Culturais.')
     }

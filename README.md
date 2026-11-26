@@ -28,6 +28,12 @@ Use um App cuja conta tenha permissão de gestão nos editais. Com a lista de ID
 
 O servidor assina as consultas ao Mapas com as chaves do App e repassa ao navegador os totais por edital e os envios agregados por dia. Consulte a [documentação da API do Mapas Culturais](https://github.com/mapasculturais/mapasculturais/blob/develop/documentation/docs/mc_config_api.md).
 
+## Compatibilidade com MultipleLocalAuth
+
+Se o Mapas devolver um erro sobre `userMustChangePassword()` em consultas com JWT, a instalação precisa da [correção de compatibilidade do MultipleLocalAuth](https://github.com/mapasculturais/plugin-MultipleLocalAuth/commit/9b305a86a1e7bbd0f2029eb2f2f0266fbbb24767). Depois de atualizar o plugin no Portal, use **Atualizar** no painel para testar a consulta novamente.
+
+## Testes
+
 ```sh
 npm test
 ```
