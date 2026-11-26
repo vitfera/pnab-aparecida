@@ -73,3 +73,19 @@ test('usa JWT no servidor, lê páginas completas e consulta só editais raiz da
 test('uma configuração incompleta é sinalizada sem cair em demonstração', async () => {
   await assert.rejects(getDashboard({ MAPAS_BASE_URL: 'https://mapas.example.test' }), { code: 'configuration' })
 })
+
+test('identifica quando a API autenticada devolve uma página HTML de erro', async (t) => {
+  const upstream = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=UTF-8' })
+    res.end('<!doctype html><h1>Erro 500</h1>')
+  })
+  t.after(() => upstream.close())
+  upstream.listen(0, '127.0.0.1')
+  await once(upstream, 'listening')
+
+  await assert.rejects(getDashboard({
+    MAPAS_BASE_URL: 'http://127.0.0.1:' + upstream.address().port,
+    MAPAS_PUBLIC_KEY: 'publica-de-teste',
+    MAPAS_PRIVATE_KEY: 'privada-de-teste',
+  }), { code: 'upstream-html', message: /consulta autenticada.*página HTML/i })
+})

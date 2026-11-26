@@ -69,6 +69,11 @@ async function collection(config, path, params) {
       throw new DashboardError('upstream', 'O Mapas retornou HTTP ' + response.status + '. Confira a URL da instalação.')
     }
 
+    if (/^text\/html\b/i.test(response.headers.get('Content-Type') || '')) {
+      await response.body?.cancel()
+      throw new DashboardError('upstream-html', 'A consulta autenticada ao Mapas retornou uma página HTML. Confira os logs da instalação do Mapas Culturais.')
+    }
+
     let batch, pages
     try {
       batch = await response.json()
