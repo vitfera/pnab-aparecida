@@ -8,6 +8,7 @@ const opportunityFilter = $('opportunity')
 const period = $('period')
 let dashboard
 let periodChosen = false
+let chartObserver
 
 const states = { open: 'Aberto', closed: 'Encerrado', upcoming: 'Previsto', unknown: 'Sem período' }
 
@@ -35,58 +36,187 @@ function shortDate(day) {
   return key.slice(8, 10) + '/' + key.slice(5, 7)
 }
 
-function plotSeries(daily) {
-  const plot = $('plot')
-  const dates = Object.keys(daily).sort()
-  const end = dateIndex(period.value === 'all' && dates.length ? dates.at(-1) : dashboard.today)
-  const start = period.value === 'all' && dates.length ? dateIndex(dates[0]) : end - Number(period.value) + 1
-  const step = period.value === 'all' ? Math.max(1, Math.ceil((end - start + 1) / 20)) : 1
-  setText('chart-caption', step > 1 ? 'Inscrições enviadas em intervalos de ' + step + ' dias' : 'Inscrições enviadas por dia')
+function drawTimeline(canvas, bins, tick, labels, selected) {
+  const { clientWidth: width, clientHeight: height } = canvas
+  const ctx = canvas.getContext('2d')
+  if (!ctx || !width || !height) return null
 
-  if (!dates.length || !dates.some(date => dateIndex(date) >= start && dateIndex(date) <= end)) {
-    plot.replaceChildren(node('p', 'empty', 'Nenhum envio com data registrada no período.'))
+  const density = window.devicePixelRatio || 1
+  const pixelWidth = Math.round(width * density)
+  const pixelHeight = Math.round(height * density)
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight
+  ctx.setTransform(density, 0, 0, density, 0, 0)
+  ctx.clearRect(0, 0, width, height)
+
+  const style = getComputedStyle(canvas)
+  const ink = style.getPropertyValue('--muted')
+  const grid = style.getPropertyValue('--line')
+  ctx.font = '11px ' + style.fontFamily
+  const left = Math.max(28, Math.ceil(ctx.measureText(formatNumber.format(4 * tick)).width) + 9)
+  const right = width - 18
+  const top = 10
+  const bottom = height - 22
+  const spacing = (right - left) / Math.max(1, bins.length - 1)
+  const x = index => bins.length === 1 ? (left + right) / 2 : left + spacing * index
+  const y = value => bottom - value / (4 * tick) * (bottom - top)
+
+  ctx.fillStyle = ink
+  ctx.strokeStyle = grid
+  ctx.lineWidth = 1
+  ctx.setLineDash([])
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'middle'
+  for (let i = 0; i <= 4; i++) {
+    const row = y(tick * i)
+    ctx.beginPath()
+    ctx.moveTo(left, row)
+    ctx.lineTo(right, row)
+    ctx.stroke()
+    ctx.fillText(formatNumber.format(tick * i), left - 6, row)
+  }
+
+  ctx.textAlign = 'center'
+  for (const index of labels) ctx.fillText(shortDate(bins[index].day), x(index), bottom + 14)
+
+  if (selected !== null) {
+    ctx.strokeStyle = ink
+    ctx.setLineDash([2, 4])
+    ctx.beginPath()
+    ctx.moveTo(x(selected), top)
+    ctx.lineTo(x(selected), bottom)
+    ctx.stroke()
+  }
+
+  ctx.lineWidth = 2.5
+  ctx.lineJoin = 'round'
+  for (const [key, color, dashes] of [
+    ['submitted', '--timeline-submitted', []],
+    ['drafts', '--timeline-drafts', [5, 4]]
+  ]) {
+    ctx.strokeStyle = ctx.fillStyle = style.getPropertyValue(color)
+    ctx.setLineDash(dashes)
+    ctx.beginPath()
+    ctx.moveTo(x(0), y(bins[0][key]))
+    for (let i = 1; i < bins.length; i++) ctx.lineTo(x(i), y(bins[i][key]))
+    ctx.stroke()
+    if (bins.length === 1 || selected !== null) {
+      const index = selected ?? 0
+      ctx.beginPath()
+      ctx.arc(x(index), y(bins[index][key]), key === 'drafts' ? 2.5 : 4.5, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+
+  return { left, spacing, x }
+}
+
+function timelineValues(bins) {
+  const details = node('details', 'timeline-values')
+  const table = node('table')
+  const header = table.createTHead().insertRow()
+  for (const label of ['Data', 'Enviadas', 'Em rascunho']) {
+    const heading = node('th', '', label)
+    heading.scope = 'col'
+    header.append(heading)
+  }
+
+  const body = table.createTBody()
+  for (const bin of bins) {
+    const row = body.insertRow()
+    const date = node('th', '', bin.label)
+    date.scope = 'row'
+    row.append(date)
+    row.insertCell().textContent = formatNumber.format(bin.submitted)
+    row.insertCell().textContent = formatNumber.format(bin.drafts)
+  }
+
+  details.append(node('summary', '', 'Ver valores do gráfico'), table)
+  return details
+}
+
+function plotSeries(submitted, drafts) {
+  const plot = $('plot')
+  chartObserver?.disconnect()
+  const dates = [...new Set([...Object.keys(submitted), ...Object.keys(drafts)])].sort()
+  const all = period.value === 'all'
+  const end = dateIndex(all && dates.length ? dates.at(-1) : dashboard.today)
+  const start = all ? dateIndex(dates[0]) : end - Number(period.value) + 1
+  const step = all && dates.length ? Math.ceil((end - start + 1) / 20) : 1
+  const caption = 'Rascunhos atuais por data de criação e enviadas por data de envio.'
+  setText('chart-caption', step > 1 ? caption + ' Intervalos de ' + step + ' dias.' : caption)
+
+  const visibleDates = dates.filter(date => dateIndex(date) >= start && dateIndex(date) <= end)
+  if (!visibleDates.length) {
+    plot.replaceChildren(node('p', 'empty', 'Nenhuma inscrição com data registrada no período.'))
     return
   }
 
-  const bins = Array.from({ length: Math.floor((end - start) / step) + 1 }, (_, index) => ({
-    day: start + index * step, count: 0
-  }))
-  for (const date of dates) {
-    const index = Math.floor((dateIndex(date) - start) / step)
-    if (bins[index]) bins[index].count += daily[date]
+  const bins = Array.from({ length: Math.ceil((end - start + 1) / step) }, (_, index) => {
+    const day = start + index * step
+    const last = Math.min(day + step - 1, end)
+    const label = day === last ? shortDate(day) : shortDate(day) + ' a ' + shortDate(last)
+    return { day, label, submitted: 0, drafts: 0 }
+  })
+  for (const date of visibleDates) {
+    const bin = bins[Math.floor((dateIndex(date) - start) / step)]
+    bin.submitted += submitted[date] || 0
+    bin.drafts += drafts[date] || 0
   }
-  const peak = Math.max(...bins.map(bin => bin.count))
+  const peak = Math.max(...bins.map(bin => Math.max(bin.submitted, bin.drafts)))
   const basis = 10 ** Math.floor(Math.log10(peak / 4))
   const tick = Math.max(1, Math.ceil(peak / 4 / basis) * basis)
-  const scale = tick * 4
-  const chart = node('div', 'bar-chart')
-  chart.style.setProperty('--bins', bins.length)
-  const vertical = node('div', 'axis-y')
-  const bars = node('div', 'bar-grid')
-  const horizontal = node('div', 'axis-x')
-  vertical.setAttribute('aria-hidden', 'true')
-  bars.setAttribute('role', 'list')
-  horizontal.setAttribute('aria-hidden', 'true')
+  const last = bins.length - 1
+  const labels = new Set([0, Math.round(last / 3), Math.round(last * 2 / 3), last])
 
-  for (let i = 4; i >= 0; i--) vertical.append(node('span', '', formatNumber.format(tick * i)))
-  const tickLabels = new Set([0, Math.round((bins.length - 1) / 3), Math.round((bins.length - 1) * 2 / 3), bins.length - 1])
-  bins.forEach(({ day, count }, index) => {
-    const last = Math.min(day + step - 1, end)
-    const datesLabel = day === last ? shortDate(day) : shortDate(day) + ' a ' + shortDate(last)
-    const label = datesLabel + ' · ' + formatNumber.format(count) + (count === 1 ? ' envio' : ' envios')
-    const bar = node('div', 'bar')
-    bar.style.setProperty('--height', (count / scale * 100) + '%')
-    bar.toggleAttribute('data-peak', count === peak)
-    bar.title = label
-    bar.setAttribute('role', 'listitem')
-    bar.setAttribute('aria-label', label)
-    bars.append(bar)
-    const date = node('span')
-    if (tickLabels.has(index)) date.append(node('b', '', shortDate(day)))
-    horizontal.append(date)
+  const legend = node('ul', 'timeline-legend')
+  legend.append(node('li', 'key-submitted', 'Enviadas'), node('li', 'key-drafts', 'Em rascunho'))
+  const frame = node('div', 'timeline-frame')
+  const canvas = node('canvas', 'line-chart')
+  canvas.setAttribute('aria-hidden', 'true')
+  const tooltip = node('div', 'timeline-tooltip')
+  tooltip.setAttribute('aria-hidden', 'true')
+  tooltip.hidden = true
+  frame.append(canvas, tooltip)
+  plot.replaceChildren(legend, frame, timelineValues(bins))
+
+  let selected = null
+  let layout
+  function paint() {
+    layout = drawTimeline(canvas, bins, tick, labels, selected)
+    tooltip.hidden = selected === null || !layout
+    if (tooltip.hidden) return
+    const bin = bins[selected]
+    setTimelineTooltip(bin)
+    const edge = Math.max(0, frame.clientWidth - tooltip.offsetWidth)
+    tooltip.style.left = Math.max(0, Math.min(edge, layout.x(selected) - tooltip.offsetWidth / 2)) + 'px'
+  }
+  function setTimelineTooltip(bin) {
+    tooltip.replaceChildren(
+      node('strong', '', bin.label),
+      node('span', 'key-submitted', 'Enviadas: ' + formatNumber.format(bin.submitted)),
+      node('span', 'key-drafts', 'Em rascunho: ' + formatNumber.format(bin.drafts))
+    )
+  }
+
+  function selectPoint(event) {
+    if (!layout) return
+    const index = Math.round((event.offsetX - layout.left) / layout.spacing)
+    const next = Math.max(0, Math.min(last, index))
+    if (selected === next) return
+    selected = next
+    paint()
+  }
+  canvas.addEventListener('pointermove', selectPoint)
+  canvas.addEventListener('pointerdown', selectPoint)
+  canvas.addEventListener('pointerleave', event => {
+    if (event.pointerType !== 'mouse') return
+    selected = null
+    paint()
   })
-  chart.append(vertical, bars, horizontal)
-  plot.replaceChildren(chart)
+  chartObserver = new ResizeObserver(paint)
+  chartObserver.observe(canvas)
+  paint()
 }
 
 function renderCalls(opportunities) {
@@ -132,12 +262,14 @@ function renderDashboard(choosePeriod = false) {
   const opportunities = dashboard.opportunities.filter(item => !opportunityFilter.value || String(item.id) === opportunityFilter.value)
   const totals = { total: 0, submitted: 0, drafts: 0, open: 0 }
   const daily = {}
+  const dailyDrafts = {}
   for (const item of opportunities) {
     totals.total += item.total
     totals.submitted += item.submitted
     totals.drafts += item.drafts
     totals.open += Number(item.state === 'open')
     for (const [date, count] of Object.entries(item.daily)) daily[date] = (daily[date] || 0) + count
+    for (const [date, count] of Object.entries(item.dailyDrafts || {})) dailyDrafts[date] = (dailyDrafts[date] || 0) + count
   }
   for (const [id, value] of Object.entries(totals)) setText(id, formatNumber.format(value))
   setText('open-detail', 'De ' + formatNumber.format(opportunities.length) + (opportunities.length === 1 ? ' edital acompanhado' : ' editais acompanhados'))
@@ -150,10 +282,10 @@ function renderDashboard(choosePeriod = false) {
 
   if (choosePeriod && !periodChosen) {
     const end = dateIndex(dashboard.today)
-    const dates = Object.keys(daily)
+    const dates = [...Object.keys(daily), ...Object.keys(dailyDrafts)]
     period.value = dates.length && !dates.some(date => dateIndex(date) >= end - 13 && dateIndex(date) <= end) ? 'all' : '14'
   }
-  plotSeries(daily)
+  plotSeries(daily, dailyDrafts)
   renderCalls(opportunities)
 }
 

@@ -6,26 +6,29 @@ import { test } from 'node:test'
 import { buildDashboard } from '../server/metrics.js'
 import { getDashboard } from '../server/mapas.js'
 
-test('agrega as inscrições da primeira fase e usa o dia de Brasília nos envios', () => {
+test('agrega envios pela data de envio e rascunhos pela data de criação em Brasília', () => {
   const data = buildDashboard([
     { id: 18, name: 'PNAB — Fomento', registrationTo: '2026-11-25 23:59:59' }
   ], new Map([[18, [
     { id: 1, status: 1, sentTimestamp: { date: '2026-11-25 01:20:00.000000', timezone: 'UTC' } },
-    { id: 2, status: 10, sentTimestamp: '2026-11-25 13:00:00' },
-    { id: 3, status: 0, sentTimestamp: '2026-11-25 10:00:00' },
+    { id: 2, status: 10, createTimestamp: '2026-11-23 13:00:00', sentTimestamp: '2026-11-25 13:00:00' },
+    { id: 3, status: 0, createTimestamp: { date: '2026-11-25 02:15:00', timezone: 'UTC' }, sentTimestamp: '2026-11-25 10:00:00' },
+    { id: 5, status: 0 },
     { id: 4, status: -10 },
     { id: 2, status: 10 }
   ]]]), new Date('2026-11-26T01:00:00Z'), 'live')
   const [edital] = data.opportunities
   assert.equal(edital.state, 'open')
-  assert.equal(edital.total, 3)
+  assert.equal(edital.total, 4)
   assert.equal(edital.submitted, 2)
-  assert.equal(edital.drafts, 1)
+  assert.equal(edital.drafts, 2)
   assert.deepEqual(edital.daily, { '2026-11-24': 1, '2026-11-25': 1 })
+  assert.deepEqual(edital.dailyDrafts, { '2026-11-24': 1 })
 })
 
 test('usa JWT no servidor, lê páginas completas e consulta só editais raiz da PNAB', async (t) => {
   const registrationQueries = []
+  const registrationFields = []
   const upstream = createServer((req, res) => {
     const url = new URL(req.url, 'http://local.test')
     const [header, payload, signature] = (req.headers.authorization || '').split('.')
@@ -48,8 +51,13 @@ test('usa JWT no servidor, lê páginas completas e consulta só editais raiz da
       ] : [{ id: 22, name: 'Festival de Inverno', parent: null }]))
     } else if (url.pathname === '/instalacao/api/opportunity/findRegistrations') {
       registrationQueries.push(url.searchParams.get('@opportunity'))
+      registrationFields.push(url.searchParams.get('@select').split(','))
       res.setHeader('API-Metadata', JSON.stringify({ numPages: 2 }))
-      res.end(JSON.stringify([{ id: Number(page), status: page === '1' ? 1 : 0, email: 'privado@example.test' }]))
+      res.end(JSON.stringify([{
+        id: Number(page), status: page === '1' ? 1 : 0, email: 'privado@example.test',
+        sentTimestamp: page === '1' ? '2026-11-23 10:00:00' : null,
+        createTimestamp: '2026-11-22 10:00:00'
+      }]))
     } else {
       res.writeHead(404).end()
     }
@@ -64,9 +72,12 @@ test('usa JWT no servidor, lê páginas completas e consulta só editais raiz da
   })
 
   assert.deepEqual(registrationQueries, ['20', '20'])
+  assert.ok(registrationFields.every(fields => fields.includes('createTimestamp') && fields.includes('sentTimestamp')))
   assert.equal(data.mode, 'live')
   assert.equal(data.opportunities.length, 1)
   assert.equal(data.opportunities[0].total, 2)
+  assert.deepEqual(data.opportunities[0].daily, { '2026-11-23': 1 })
+  assert.deepEqual(data.opportunities[0].dailyDrafts, { '2026-11-22': 1 })
   assert.doesNotMatch(JSON.stringify(data), /privado@example|privada-de-teste/)
 })
 

@@ -1,6 +1,6 @@
 # PNAB Aparecida
 
-Painel de acompanhamento das inscrições nos editais da Política Nacional Aldir Blanc em Aparecida. A visão geral mostra inscrições iniciadas, enviadas, em rascunho e editais abertos. O filtro de edital ajusta os indicadores, o gráfico de envios e a tabela.
+Painel de acompanhamento das inscrições nos editais da Política Nacional Aldir Blanc em Aparecida. A visão geral mostra inscrições iniciadas, enviadas, em rascunho e editais abertos. O filtro de edital ajusta os indicadores, o gráfico de rascunhos e envios e a tabela.
 
 ## Rodar com Docker
 

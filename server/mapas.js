@@ -141,7 +141,7 @@ export async function getDashboard(env = process.env) {
     await Promise.all(opportunities.slice(index, index + 4).map(async ({ id }) => {
       const rows = await collection(config, 'api/opportunity/findRegistrations', {
         '@opportunity': String(id),
-        '@select': 'id,status,sentTimestamp',
+        '@select': 'id,status,createTimestamp,sentTimestamp',
         '@order': 'id ASC',
         status: 'GTE(0)'
       })

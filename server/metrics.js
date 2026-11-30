@@ -52,6 +52,7 @@ function summarize(opportunity, registrations, now) {
 
   const statuses = {}
   const daily = {}
+  const dailyDrafts = {}
   const seen = new Set()
   let drafts = 0
   let submitted = 0
@@ -62,13 +63,13 @@ function summarize(opportunity, registrations, now) {
     if (!Number.isInteger(status) || status < 0 || seen.has(id)) continue
     seen.add(id)
     statuses[status] = (statuses[status] || 0) + 1
-    if (status === 0) {
-      drafts++
-      continue
-    }
-    submitted++
-    const date = normalizeDate(record.sentTimestamp)?.slice(0, 10)
-    if (date) daily[date] = (daily[date] || 0) + 1
+    const isDraft = status === 0
+    if (isDraft) drafts++
+    else submitted++
+
+    const series = isDraft ? dailyDrafts : daily
+    const date = normalizeDate(isDraft ? record.createTimestamp : record.sentTimestamp)?.slice(0, 10)
+    if (date) series[date] = (series[date] || 0) + 1
   }
 
   return {
@@ -81,7 +82,8 @@ function summarize(opportunity, registrations, now) {
     submitted,
     drafts,
     statuses,
-    daily
+    daily,
+    dailyDrafts
   }
 }
 
