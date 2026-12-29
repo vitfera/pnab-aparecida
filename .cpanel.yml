@@ -1,0 +1,9 @@
+---
+deployment:
+  tasks:
+    - >-
+      export PATH="/opt/alt/alt-nodejs24/root/usr/bin:/opt/cpanel/ea-nodejs24/bin:/opt/cpanel/ea-nodejs22/bin:$PATH:/usr/bin" &&
+      node --check app.cjs &&
+      node --check server/index.js &&
+      mkdir -p tmp &&
+      touch tmp/restart.txt
