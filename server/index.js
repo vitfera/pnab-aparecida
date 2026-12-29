@@ -50,4 +50,8 @@ const server = createServer(async (req, res) => {
 
 const port = Number(process.env.PORT || 3021)
 const host = process.env.HOST || '127.0.0.1'
-server.listen(port, host, () => console.log('PNAB Aparecida disponível na porta ' + server.address().port))
+server.listen(port, host, () => {
+  const address = server.address()
+  const listener = typeof address === 'string' ? 'pelo Passenger' : 'na porta ' + address.port
+  console.log('PNAB Aparecida disponível ' + listener)
+})
