@@ -26,6 +26,13 @@ test('agrega envios pela data de envio e rascunhos pela data de criação em Bra
   assert.deepEqual(edital.dailyDrafts, { '2026-11-24': 1 })
 })
 
+test('normaliza a quantidade de vagas sem confundir campo vazio com zero', () => {
+  const values = [25, '40', 0, null, '', '   ', -1, 1.5, true, undefined]
+  const opportunities = values.map((vacancies, index) => ({ id: index + 1, vacancies }))
+  const data = buildDashboard(opportunities, new Map(), new Date('2026-11-25T12:00:00Z'), 'live')
+  assert.deepEqual(data.opportunities.map(item => item.vacancies), [25, 40, 0, null, null, null, null, null, null, null])
+})
+
 test('usa JWT no servidor, lê páginas completas e consulta só editais raiz da PNAB', async (t) => {
   const registrationQueries = []
   const registrationFields = []
@@ -44,9 +51,10 @@ test('usa JWT no servidor, lê páginas completas e consulta só editais raiz da
     const page = url.searchParams.get('@page')
     res.setHeader('Content-Type', 'application/json')
     if (url.pathname === '/instalacao/api/opportunity/find' && url.searchParams.get('@permissions') === '@control') {
+      const hasVacancies = url.searchParams.get('@select').split(',').includes('vacancies')
       res.setHeader('API-Metadata', JSON.stringify({ numPages: 2 }))
       res.end(JSON.stringify(page === '1' ? [
-        { id: 20, name: 'PNAB — Fomento', parent: null },
+        { id: 20, name: 'PNAB — Fomento', parent: null, ...(hasVacancies ? { vacancies: '12' } : {}) },
         { id: 21, name: 'PNAB — Avaliação', parent: { id: 20 } }
       ] : [{ id: 22, name: 'Festival de Inverno', parent: null }]))
     } else if (url.pathname === '/instalacao/api/opportunity/findRegistrations') {
@@ -76,6 +84,7 @@ test('usa JWT no servidor, lê páginas completas e consulta só editais raiz da
   assert.equal(data.mode, 'live')
   assert.equal(data.opportunities.length, 1)
   assert.equal(data.opportunities[0].total, 2)
+  assert.equal(data.opportunities[0].vacancies, 12)
   assert.deepEqual(data.opportunities[0].daily, { '2026-11-23': 1 })
   assert.deepEqual(data.opportunities[0].dailyDrafts, { '2026-11-22': 1 })
   assert.doesNotMatch(JSON.stringify(data), /privado@example|privada-de-teste/)

@@ -224,7 +224,7 @@ function renderCalls(opportunities) {
   setText('call-count', opportunities.length === 1 ? '1 edital' : formatNumber.format(opportunities.length) + ' editais')
   if (!opportunities.length) {
     const cell = node('td', 'empty', 'Nenhum edital da PNAB encontrado. Confira os IDs em .env.local e as permissões no Mapas.')
-    cell.colSpan = 6
+    cell.colSpan = 7
     const row = node('tr')
     row.append(cell)
     rows.replaceChildren(row)
@@ -243,7 +243,9 @@ function renderCalls(opportunities) {
     const deadline = opportunity.endsAt
       ? formatDate.format(new Date(opportunity.endsAt.slice(0, 10) + 'T00:00:00Z'))
       : '—'
+    const vacancies = opportunity.vacancies == null ? '—' : formatNumber.format(opportunity.vacancies)
     for (const [label, value, className] of [
+      ['Vagas', vacancies, 'numeric'],
       ['Iniciadas', formatNumber.format(opportunity.total), 'numeric'],
       ['Enviadas', formatNumber.format(opportunity.submitted), 'numeric'],
       ['Rascunhos', formatNumber.format(opportunity.drafts), 'numeric'],
@@ -335,7 +337,7 @@ async function loadDashboard() {
       $('plot').replaceChildren(node('p', 'empty', 'Gráfico indisponível.'))
       const row = node('tr')
       const cell = node('td', 'empty', 'Editais indisponíveis.')
-      cell.colSpan = 6
+      cell.colSpan = 7
       row.append(cell)
       $('call-rows').replaceChildren(row)
     }

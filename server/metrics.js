@@ -43,6 +43,10 @@ function normalizeDate(value) {
 }
 
 function summarize(opportunity, registrations, now) {
+  const rawVacancies = opportunity.vacancies
+  const vacancies = typeof rawVacancies === 'string' && /^\d+$/.test(rawVacancies.trim())
+    ? Number(rawVacancies)
+    : rawVacancies
   const start = normalizeDate(opportunity.registrationFrom)
   const end = normalizeDate(opportunity.registrationTo)
   const today = localTime(now)
@@ -78,6 +82,7 @@ function summarize(opportunity, registrations, now) {
     startsAt: start,
     endsAt: end,
     state,
+    vacancies: Number.isSafeInteger(vacancies) && vacancies >= 0 ? vacancies : null,
     total: submitted + drafts,
     submitted,
     drafts,

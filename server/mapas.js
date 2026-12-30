@@ -116,7 +116,7 @@ export async function getDashboard(env = process.env) {
   if (!config) return demoDashboard(new Date())
 
   const records = await collection(config, 'api/opportunity/find', {
-    '@select': 'id,name,registrationFrom,registrationTo,parent.{id}',
+    '@select': 'id,name,vacancies,registrationFrom,registrationTo,parent.{id}',
     '@permissions': '@control',
     '@order': 'id DESC',
     status: 'EQ(1)',
